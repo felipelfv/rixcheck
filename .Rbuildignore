@@ -4,3 +4,6 @@
 ^\.github$
 ^.*\.Rproj$
 ^\.Rproj\.user$
+^CLAUDE\.md$
+^rix\.ctx\.yaml$
+^\.claude$
