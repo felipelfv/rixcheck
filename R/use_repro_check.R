@@ -58,6 +58,7 @@ use_repro_check <- function(run,
     }
   }
   stopifnot(isTRUE(clean_outputs) || isFALSE(clean_outputs))
+  if (!is.null(outputs) && clean_outputs) check_cleanable(outputs)
   if (!file.exists("default.nix")) {
     stop("No default.nix found in the current directory.\n",
          "Generate one first, e.g. with rix::rix(date = ..., r_pkgs = ...).",
@@ -128,6 +129,30 @@ sh_quote_if_needed <- function(x) {
   plain <- grepl("^[A-Za-z0-9_./+-]+$", x)
   x[!plain] <- shQuote(x[!plain], type = "sh")
   x
+}
+
+# The clean step deletes every tracked file under `outputs`. Stop when that
+# would be the whole project, and warn when it would take files the check
+# itself needs.
+check_cleanable <- function(outputs) {
+  norm <- sub("/+$", "", sub("^(\\./)+", "", outputs))
+  if (any(norm %in% c("", "."))) {
+    stop("`outputs` must not be the project root, because the check deletes ",
+         "the tracked files under it before running.\n",
+         "Point `outputs` at the result files or folders, or set ",
+         "`clean_outputs = FALSE`.", call. = FALSE)
+  }
+  needed <- c("default.nix", "tools/repro-compare.R")
+  hit <- vapply(needed, function(f) {
+    any(norm == f | startsWith(f, paste0(norm, "/")))
+  }, logical(1))
+  if (any(hit)) {
+    warning("`outputs` contains ", paste(needed[hit], collapse = " and "),
+            ", which the check deletes before running.\n",
+            "Keep outputs in their own folder, or set `clean_outputs = FALSE`.",
+            call. = FALSE)
+  }
+  invisible(outputs)
 }
 
 write_compare_script <- function() {

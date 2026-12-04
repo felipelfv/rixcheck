@@ -169,3 +169,23 @@ test_that("no clean step without outputs or with clean_outputs = FALSE", {
 
   expect_error(use_repro_check(run = "Rscript a.R", clean_outputs = NA))
 })
+
+test_that("the project root is rejected as an output when cleaning", {
+  local_project()
+  expect_error(use_repro_check(run = "Rscript a.R", outputs = "."),
+               "project root")
+  expect_error(use_repro_check(run = "Rscript a.R", outputs = c("res", "./")),
+               "project root")
+  expect_no_error(suppressMessages(use_repro_check(
+    run = "Rscript a.R", outputs = ".", clean_outputs = FALSE)))
+})
+
+test_that("outputs that hold files the check needs give a warning", {
+  local_project()
+  expect_warning(use_repro_check(run = "Rscript a.R", outputs = "tools"),
+                 "tools/repro-compare.R")
+  expect_warning(use_repro_check(run = "Rscript a.R", outputs = "default.nix"),
+                 "default.nix")
+  expect_no_warning(suppressMessages(use_repro_check(
+    run = "Rscript a.R", outputs = c("results", "./tools2/"))))
+})
