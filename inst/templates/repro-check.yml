@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: DeterminateSystems/nix-installer-action@main
-      - uses: cachix/cachix-action@v18
+      - uses: cachix/cachix-action@v17
         with:
           name: rstats-on-nix
       - run: nix-build

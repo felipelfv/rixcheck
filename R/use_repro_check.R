@@ -106,7 +106,7 @@ use_repro_check <- function(run,
   # if: always() keeps the files from a run whose check failed, which is
   # when looking at them matters most.
   artifact_step <- if (is.null(artifacts)) "" else paste0(
-    "      - uses: actions/upload-artifact@v7\n",
+    "      - uses: actions/upload-artifact@main\n",
     "        if: always()\n",
     "        with:\n",
     "          name: repro-check-outputs\n",

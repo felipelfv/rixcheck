@@ -12,3 +12,7 @@ Before writing or reviewing code that calls rix, read the rix API spec instead o
 The spec lists signatures, argument docs, return values and examples. It does not describe edge-case behaviour (for example how `rix::rix()` treats `r_pkgs = character(0)` or base package names). Claims about that kind of behaviour need to be checked by running rix or reading its source, and should be labelled as unverified otherwise.
 
 New functions that wrap rix should mirror the conventions of the closest rix function. `sessioninfo2nix()` follows `rix::renv2nix()` (`project_path`, `return_rix_call`, `...` passed on to `rix::rix()`).
+
+## Generated workflows follow rix
+
+The workflow that `use_repro_check()` writes uses the same GitHub actions and versions as rix's own templates, `inst/extdata/run-pipeline.yaml` and `inst/extdata/cachix_dev_env.yaml` in the rix repository. That includes leaving `DeterminateSystems/nix-installer-action` on `@main`. Check those files before changing an action or its version here, and do not pin or bump one on your own.
