@@ -18,7 +18,8 @@ Encoding: UTF-8
 Suggests:
     rix,
     testthat (>= 3.0.0),
-    withr
+    withr,
+    yaml
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3

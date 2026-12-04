@@ -12,6 +12,8 @@
 #' @param run Character vector of shell commands executed inside
 #'   `nix-shell`, in order, e.g.
 #'   `c("Rscript Simulation/06_run_all.R", "quarto render Manuscript/article.qmd")`.
+#'   Each command becomes its own workflow step and may contain quotes or
+#'   span several lines.
 #' @param outputs Optional character vector of paths (files or directories,
 #'   as understood by `git ls-files`) holding committed outputs to compare
 #'   against the freshly produced ones, e.g. `"Simulation/results"`. When
@@ -35,18 +37,26 @@ use_repro_check <- function(run,
                             tolerance = NULL,
                             schedule = "0 8 1 * *",
                             workflow = "repro-check.yml") {
-  stopifnot(is.character(run), length(run) >= 1)
+  stopifnot(is.character(run), length(run) >= 1, !anyNA(run), all(nzchar(run)))
+  if (!is.null(outputs)) {
+    stopifnot(is.character(outputs), length(outputs) >= 1, !anyNA(outputs),
+              all(nzchar(outputs)))
+  }
+  if (!is.null(tolerance)) {
+    stopifnot(is.numeric(tolerance), length(tolerance) == 1, !is.na(tolerance),
+              tolerance >= 0)
+    if (is.null(outputs)) {
+      warning("`tolerance` is ignored because no `outputs` were given.",
+              call. = FALSE)
+    }
+  }
   if (!file.exists("default.nix")) {
     stop("No default.nix found in the current directory.\n",
          "Generate one first, e.g. with rix::rix(date = ..., r_pkgs = ...).",
          call. = FALSE)
   }
 
-  # type = "sh": the commands run in the Linux CI shell, so quoting must not
-  # depend on the platform where the workflow is generated
-  run_steps <- paste0(
-    "      - run: nix-shell default.nix --run ",
-    shQuote(run, type = "sh"), collapse = "\n")
+  run_steps <- paste(vapply(run, nix_shell_step, ""), collapse = "\n")
 
   schedule_block <- if (is.null(schedule)) "" else
     paste0("  schedule:\n    - cron: '", schedule, "'")
@@ -56,11 +66,10 @@ use_repro_check <- function(run,
     write_compare_script()
     tol_arg <- if (is.null(tolerance)) "" else
       paste0(" --tolerance ", format(tolerance, scientific = TRUE))
-    compare_step <- paste0(
-      "      - run: nix-shell default.nix --run ",
-      shQuote(paste0("Rscript tools/repro-compare.R ",
-                     paste(outputs, collapse = " "), tol_arg),
-              type = "sh"))
+    # paths with spaces or shell characters are quoted to stay one argument
+    compare_step <- nix_shell_step(paste0(
+      "Rscript tools/repro-compare.R ",
+      paste(sh_quote_if_needed(outputs), collapse = " "), tol_arg))
   }
 
   template <- readLines(
@@ -80,6 +89,25 @@ use_repro_check <- function(run,
   if (!is.null(outputs)) message("Wrote tools/repro-compare.R")
   message("Commit these files and push; the check runs on GitHub Actions.")
   invisible(path)
+}
+
+# One workflow step running `command` inside nix-shell.
+# type = "sh" because the command runs in the Linux CI shell, so quoting must
+# not depend on the platform where the workflow is generated. The step is a
+# YAML block scalar, which keeps ": ", " #" and newlines in the command
+# intact. A plain "- run: ..." scalar would break on them or cut them off.
+nix_shell_step <- function(command) {
+  shell <- paste0("nix-shell default.nix --run ", shQuote(command, type = "sh"))
+  lines <- strsplit(shell, "\n", fixed = TRUE)[[1]]
+  paste0("      - run: |\n", paste0("          ", lines, collapse = "\n"))
+}
+
+# Quote only the strings a shell would not read as a single plain word, so
+# the common case stays readable in the generated workflow.
+sh_quote_if_needed <- function(x) {
+  plain <- grepl("^[A-Za-z0-9_./+-]+$", x)
+  x[!plain] <- shQuote(x[!plain], type = "sh")
+  x
 }
 
 write_compare_script <- function() {

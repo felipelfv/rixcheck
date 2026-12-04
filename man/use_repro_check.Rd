@@ -15,7 +15,9 @@ use_repro_check(
 \arguments{
 \item{run}{Character vector of shell commands executed inside
 \code{nix-shell}, in order, e.g.
-\code{c("Rscript Simulation/06_run_all.R", "quarto render Manuscript/article.qmd")}.}
+\code{c("Rscript Simulation/06_run_all.R", "quarto render Manuscript/article.qmd")}.
+Each command becomes its own workflow step and may contain quotes or
+span several lines.}
 
 \item{outputs}{Optional character vector of paths (files or directories,
 as understood by \verb{git ls-files}) holding committed outputs to compare

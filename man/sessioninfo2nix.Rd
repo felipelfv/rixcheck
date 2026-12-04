@@ -20,7 +20,8 @@ sessioninfo2nix(
 call instead of executing it, to inspect or adjust before running.}
 
 \item{...}{Further arguments passed on to \code{rix::rix()}, e.g.
-\code{ide = "rstudio"} or \code{system_pkgs = "quarto"}.}
+\code{ide = "rstudio"} or \code{system_pkgs = "quarto"}. Passing \code{date} or \code{r_ver}
+here replaces the pin derived from the file.}
 }
 \value{
 Invisibly, the path to the written \code{default.nix}. With

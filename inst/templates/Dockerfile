@@ -25,4 +25,4 @@ COPY . /project
 # Build the exact, pinned environment from the committed default.nix
 RUN nix-build
 
-CMD nix-shell default.nix --run "{{RUN}}"
+CMD ["nix-shell", "default.nix", "--run", {{RUN}}]
