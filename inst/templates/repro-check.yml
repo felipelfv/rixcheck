@@ -14,6 +14,16 @@ jobs:
       - uses: cachix/cachix-action@v17
         with:
           name: rstats-on-nix
+      # Same step as rix's own CI template: the check needs R and the
+      # packages, not an editor, and IDEs make the build much slower.
+      - name: Prepare default.nix for CI
+        run: |
+          # Remove unneeded wrappers
+          sed -i 's/\bradianWrapper\b/rWrapper/g; s/\brstudioWrapper\b/rWrapper/g; s/\brstudioServerWrapper\b/rWrapper/g' default.nix
+          # Remove unneeded IDEs
+          sed -i 's/\bvscode\b//g; s/\bvscodium\b//g; s/\bpositron-bin\b//g' default.nix
+          # Remove unneeded languageserver
+          sed -i 's/\blanguageserver\b//g' default.nix
       - run: nix-build
 {{CLEAN_STEP}}
 {{RUN_STEPS}}

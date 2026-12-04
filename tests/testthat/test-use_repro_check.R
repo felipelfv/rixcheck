@@ -73,8 +73,11 @@ test_that("workflow file name is configurable", {
   expect_true(file.exists(path))
 })
 
+# The run commands of the workflow, without the fixed "Prepare default.nix
+# for CI" step, which has its own test.
 workflow_run_steps <- function(path) {
   steps <- yaml::read_yaml(path)$jobs[["repro-check"]]$steps
+  steps <- Filter(function(step) is.null(step$name), steps)
   runs <- unlist(lapply(steps, function(step) step$run))
   sub("\n$", "", runs)
 }
@@ -228,4 +231,22 @@ test_that("no artifact step without outputs or artifacts", {
   yml <- readLines(path)
   expect_false(any(grepl("upload-artifact", yml, fixed = TRUE)))
   expect_false(any(grepl("{{", yml, fixed = TRUE)))
+})
+
+test_that("IDEs are stripped from default.nix before the build, as in rix", {
+  skip_if_not_installed("yaml")
+  local_project()
+  path <- use_repro_check(run = "Rscript a.R")
+  steps <- workflow_steps(path)
+  named <- vapply(steps, function(s) if (is.null(s$name)) "" else s$name, "")
+  prepare <- which(named == "Prepare default.nix for CI")
+  build <- which(vapply(steps, function(s) identical(s$run, "nix-build"),
+                        logical(1)))
+
+  expect_length(prepare, 1)
+  expect_lt(prepare, build)
+  script <- steps[[prepare]]$run
+  expect_match(script, "s/\\brstudioWrapper\\b/rWrapper/g", fixed = TRUE)
+  expect_match(script, "s/\\bpositron-bin\\b//g", fixed = TRUE)
+  expect_match(script, "s/\\blanguageserver\\b//g", fixed = TRUE)
 })
