@@ -10,7 +10,8 @@ use_repro_check(
   tolerance = NULL,
   schedule = "0 8 1 * *",
   workflow = "repro-check.yml",
-  clean_outputs = TRUE
+  clean_outputs = TRUE,
+  artifacts = outputs
 )
 }
 \arguments{
@@ -45,6 +46,13 @@ workflow deletes the git-tracked files under \code{outputs} before running
 as missing, instead of passing because the committed copy is still in
 place. Set to \code{FALSE} if \code{outputs} also holds files that \code{run} reads or
 never rewrites.}
+
+\item{artifacts}{Character vector of paths (files or directories) that each
+run saves as a downloadable artifact on its GitHub Actions page, or
+\code{NULL} to save nothing. Defaults to \code{outputs}. Add rendered documents
+here to look at them, e.g. \code{c("Simulation/results", "paper.html")}.
+The files are saved even when a step fails, which also gives you the
+Linux-produced outputs to commit as the reference.}
 }
 \value{
 Invisibly, the path to the written workflow file.
