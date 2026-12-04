@@ -27,8 +27,9 @@
 #' @param ... Further arguments passed on to `rix::rix()`, e.g.
 #'   `ide = "rstudio"` or `system_pkgs = "quarto"`.
 #'
-#' @return Invisibly, the path to the written `default.nix` (or, with
-#'   `return_rix_call = TRUE`, the unevaluated call).
+#' @return Invisibly, the path to the written `default.nix`. With
+#'   `return_rix_call = TRUE`, the unevaluated call, returned visibly so it
+#'   prints at the console.
 #' @export
 sessioninfo2nix <- function(session_info_path = "sessionInfo.txt",
                             project_path = ".",
@@ -50,7 +51,10 @@ sessioninfo2nix <- function(session_info_path = "sessionInfo.txt",
             "', so generating an environment with R only.", call. = FALSE)
   }
 
-  rix_args <- list(r_pkgs = info$attached, project_path = project_path)
+  # rix::rix() treats NULL as "no packages" but not character(0), e.g. its
+  # guard against ide = "rstudio" with no packages only checks is.null().
+  r_pkgs <- if (length(info$attached) > 0) info$attached else NULL
+  rix_args <- list(r_pkgs = r_pkgs, project_path = project_path)
   if (!is.null(info$date)) {
     rix_args$date <- snap_to_available_date(info$date)
     message("Pinning to rstats-on-nix snapshot ", rix_args$date,
@@ -115,9 +119,18 @@ parse_sessioninfo_pkg <- function(lines, r_ver) {
     pat <- "^\\s*(?:[VPDR]{1,4}\\s+)?([A-Za-z][A-Za-z0-9.]+)\\s+\\*\\s+[0-9]"
     starred <- grep(pat, body, value = TRUE, perl = TRUE)
     attached <- sub(paste0(pat, ".*"), "\\1", starred, perl = TRUE)
+    # session_info(include_base = TRUE) stars base packages too. They ship
+    # with R, so they are not something rix::rix() can install.
+    attached <- setdiff(attached, base_r_packages())
   }
 
   list(r_ver = r_ver, date = date, attached = sort(unique(attached)))
+}
+
+base_r_packages <- function() {
+  c("base", "compiler", "datasets", "graphics", "grDevices", "grid",
+    "methods", "parallel", "splines", "stats", "stats4", "tcltk", "tools",
+    "translations", "utils")
 }
 
 parse_base_sessioninfo <- function(lines, r_ver) {
@@ -134,9 +147,10 @@ parse_base_sessioninfo <- function(lines, r_ver) {
   list(r_ver = r_ver, date = NULL, attached = sort(unique(attached)))
 }
 
-# Latest rstats-on-nix snapshot on or before the capture date: every version
-# in the session's library is at most that old, so the snapshot can only be
-# equal-or-newer than the library, never older.
+# Latest rstats-on-nix snapshot on or before the capture date. A later
+# snapshot could hold package versions that did not exist yet when the
+# session ran. The chosen one may be slightly older than some packages in
+# the library, but it is never newer than the session itself.
 snap_to_available_date <- function(date) {
   avail <- as.Date(rix::available_dates())
   ok <- avail[avail <= as.Date(date)]
