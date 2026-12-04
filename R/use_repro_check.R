@@ -29,6 +29,12 @@
 #'   `NULL` to only run on push. Defaults to monthly, so the project learns
 #'   that its recipe has decayed before a reader does.
 #' @param workflow File name of the workflow to write.
+#' @param artifacts Character vector of paths (files or directories) that each
+#'   run saves as a downloadable artifact on its GitHub Actions page, or
+#'   `NULL` to save nothing. Defaults to `outputs`. Add rendered documents
+#'   here to look at them, e.g. `c("Simulation/results", "paper.html")`.
+#'   The files are saved even when a step fails, which also gives you the
+#'   Linux-produced outputs to commit as the reference.
 #' @param clean_outputs If `TRUE` (default) and `outputs` is given, the
 #'   workflow deletes the git-tracked files under `outputs` before running
 #'   `run`. An output the pipeline does not regenerate then fails the check
@@ -43,7 +49,8 @@ use_repro_check <- function(run,
                             tolerance = NULL,
                             schedule = "0 8 1 * *",
                             workflow = "repro-check.yml",
-                            clean_outputs = TRUE) {
+                            clean_outputs = TRUE,
+                            artifacts = outputs) {
   stopifnot(is.character(run), length(run) >= 1, !anyNA(run), all(nzchar(run)))
   if (!is.null(outputs)) {
     stopifnot(is.character(outputs), length(outputs) >= 1, !anyNA(outputs),
@@ -58,6 +65,11 @@ use_repro_check <- function(run,
     }
   }
   stopifnot(isTRUE(clean_outputs) || isFALSE(clean_outputs))
+  if (!is.null(artifacts)) {
+    stopifnot(is.character(artifacts), length(artifacts) >= 1,
+              !anyNA(artifacts), all(nzchar(artifacts)),
+              !any(grepl("\n", artifacts, fixed = TRUE)))
+  }
   if (!is.null(outputs) && clean_outputs) check_cleanable(outputs)
   if (!file.exists("default.nix")) {
     stop("No default.nix found in the current directory.\n",
@@ -91,6 +103,16 @@ use_repro_check <- function(run,
       paste(sh_quote_if_needed(outputs), collapse = " "), tol_arg))
   }
 
+  # if: always() keeps the files from a run whose check failed, which is
+  # when looking at them matters most.
+  artifact_step <- if (is.null(artifacts)) "" else paste0(
+    "      - uses: actions/upload-artifact@v7\n",
+    "        if: always()\n",
+    "        with:\n",
+    "          name: repro-check-outputs\n",
+    "          path: |\n",
+    paste0("            ", artifacts, collapse = "\n"))
+
   template <- readLines(
     system.file("templates", "repro-check.yml", package = "rixcheck"),
     warn = FALSE)
@@ -100,6 +122,7 @@ use_repro_check <- function(run,
     paste0(clean_step, "\n") else "", yml, fixed = TRUE)
   yml <- sub("{{RUN_STEPS}}", run_steps, yml, fixed = TRUE)
   yml <- sub("{{COMPARE_STEP}}", compare_step, yml, fixed = TRUE)
+  yml <- sub("{{ARTIFACT_STEP}}", artifact_step, yml, fixed = TRUE)
   yml <- gsub("\n{3,}", "\n\n", yml)
 
   dir.create(".github/workflows", recursive = TRUE, showWarnings = FALSE)

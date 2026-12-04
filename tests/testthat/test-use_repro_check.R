@@ -189,3 +189,43 @@ test_that("outputs that hold files the check needs give a warning", {
   expect_no_warning(suppressMessages(use_repro_check(
     run = "Rscript a.R", outputs = c("results", "./tools2/"))))
 })
+
+workflow_steps <- function(path) {
+  yaml::read_yaml(path)$jobs[["repro-check"]]$steps
+}
+
+test_that("outputs are saved as an artifact by default, as the last step", {
+  skip_if_not_installed("yaml")
+  local_project()
+  path <- use_repro_check(run = "Rscript a.R", outputs = c("results", "my out"))
+  steps <- workflow_steps(path)
+  last <- steps[[length(steps)]]
+
+  expect_match(last$uses, "^actions/upload-artifact@")
+  expect_identical(last[["if"]], "always()")
+  expect_identical(strsplit(last$with$path, "\n")[[1]], c("results", "my out"))
+})
+
+test_that("artifacts can name extra files, or be switched off", {
+  skip_if_not_installed("yaml")
+  local_project()
+  path <- use_repro_check(run = "quarto render paper.qmd",
+                          artifacts = "paper.html")
+  steps <- workflow_steps(path)
+  expect_identical(trimws(steps[[length(steps)]]$with$path), "paper.html")
+
+  path <- use_repro_check(run = "Rscript a.R", outputs = "results",
+                          artifacts = NULL)
+  expect_false(any(grepl("upload-artifact", readLines(path), fixed = TRUE)))
+  expect_false(any(grepl("{{", readLines(path), fixed = TRUE)))
+
+  expect_error(use_repro_check(run = "Rscript a.R", artifacts = 1))
+})
+
+test_that("no artifact step without outputs or artifacts", {
+  local_project()
+  path <- use_repro_check(run = "Rscript a.R")
+  yml <- readLines(path)
+  expect_false(any(grepl("upload-artifact", yml, fixed = TRUE)))
+  expect_false(any(grepl("{{", yml, fixed = TRUE)))
+})
