@@ -29,6 +29,12 @@
 #'   `NULL` to only run on push. Defaults to monthly, so the project learns
 #'   that its recipe has decayed before a reader does.
 #' @param workflow File name of the workflow to write.
+#' @param clean_outputs If `TRUE` (default) and `outputs` is given, the
+#'   workflow deletes the git-tracked files under `outputs` before running
+#'   `run`. An output the pipeline does not regenerate then fails the check
+#'   as missing, instead of passing because the committed copy is still in
+#'   place. Set to `FALSE` if `outputs` also holds files that `run` reads or
+#'   never rewrites.
 #'
 #' @return Invisibly, the path to the written workflow file.
 #' @export
@@ -36,7 +42,8 @@ use_repro_check <- function(run,
                             outputs = NULL,
                             tolerance = NULL,
                             schedule = "0 8 1 * *",
-                            workflow = "repro-check.yml") {
+                            workflow = "repro-check.yml",
+                            clean_outputs = TRUE) {
   stopifnot(is.character(run), length(run) >= 1, !anyNA(run), all(nzchar(run)))
   if (!is.null(outputs)) {
     stopifnot(is.character(outputs), length(outputs) >= 1, !anyNA(outputs),
@@ -50,6 +57,8 @@ use_repro_check <- function(run,
               call. = FALSE)
     }
   }
+  stopifnot(isTRUE(clean_outputs) || isFALSE(clean_outputs))
+  if (!is.null(outputs) && clean_outputs) check_cleanable(outputs)
   if (!file.exists("default.nix")) {
     stop("No default.nix found in the current directory.\n",
          "Generate one first, e.g. with rix::rix(date = ..., r_pkgs = ...).",
@@ -61,8 +70,18 @@ use_repro_check <- function(run,
   schedule_block <- if (is.null(schedule)) "" else
     paste0("  schedule:\n    - cron: '", schedule, "'")
 
+  clean_step <- ""
   compare_step <- ""
   if (!is.null(outputs)) {
+    if (clean_outputs) {
+      # Without this, an output that `run` never rewrites would still match
+      # its committed copy and pass. -z and -0 keep any file name intact.
+      clean_step <- paste0(
+        "      - run: |\n",
+        "          git ls-files -z -- ",
+        paste(sh_quote_if_needed(outputs), collapse = " "),
+        " | xargs -0 rm -f --")
+    }
     write_compare_script()
     tol_arg <- if (is.null(tolerance)) "" else
       paste0(" --tolerance ", format(tolerance, scientific = TRUE))
@@ -77,6 +96,8 @@ use_repro_check <- function(run,
     warn = FALSE)
   yml <- paste(template, collapse = "\n")
   yml <- sub("{{SCHEDULE}}", schedule_block, yml, fixed = TRUE)
+  yml <- sub("{{CLEAN_STEP}}\n", if (nzchar(clean_step))
+    paste0(clean_step, "\n") else "", yml, fixed = TRUE)
   yml <- sub("{{RUN_STEPS}}", run_steps, yml, fixed = TRUE)
   yml <- sub("{{COMPARE_STEP}}", compare_step, yml, fixed = TRUE)
   yml <- gsub("\n{3,}", "\n\n", yml)
@@ -108,6 +129,30 @@ sh_quote_if_needed <- function(x) {
   plain <- grepl("^[A-Za-z0-9_./+-]+$", x)
   x[!plain] <- shQuote(x[!plain], type = "sh")
   x
+}
+
+# The clean step deletes every tracked file under `outputs`. Stop when that
+# would be the whole project, and warn when it would take files the check
+# itself needs.
+check_cleanable <- function(outputs) {
+  norm <- sub("/+$", "", sub("^(\\./)+", "", outputs))
+  if (any(norm %in% c("", "."))) {
+    stop("`outputs` must not be the project root, because the check deletes ",
+         "the tracked files under it before running.\n",
+         "Point `outputs` at the result files or folders, or set ",
+         "`clean_outputs = FALSE`.", call. = FALSE)
+  }
+  needed <- c("default.nix", "tools/repro-compare.R")
+  hit <- vapply(needed, function(f) {
+    any(norm == f | startsWith(f, paste0(norm, "/")))
+  }, logical(1))
+  if (any(hit)) {
+    warning("`outputs` contains ", paste(needed[hit], collapse = " and "),
+            ", which the check deletes before running.\n",
+            "Keep outputs in their own folder, or set `clean_outputs = FALSE`.",
+            call. = FALSE)
+  }
+  invisible(outputs)
 }
 
 write_compare_script <- function() {

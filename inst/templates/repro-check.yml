@@ -15,5 +15,6 @@ jobs:
         with:
           name: rstats-on-nix
       - run: nix-build
+{{CLEAN_STEP}}
 {{RUN_STEPS}}
 {{COMPARE_STEP}}

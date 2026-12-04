@@ -11,6 +11,11 @@
 #   - with --tolerance:  .rds files are compared via all.equal() on the
 #     deserialized objects; all other files remain byte-for-byte
 # Exits nonzero if any file differs, failing the CI job.
+#
+# The comparison alone cannot tell a file that was regenerated identically
+# from one that was never rewritten. The workflow written by
+# use_repro_check() therefore deletes the tracked outputs before the
+# pipeline runs, so a file that is not regenerated shows up as MISSING.
 
 args <- commandArgs(trailingOnly = TRUE)
 tol_at <- which(args == "--tolerance")

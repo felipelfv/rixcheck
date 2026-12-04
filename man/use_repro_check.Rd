@@ -9,7 +9,8 @@ use_repro_check(
   outputs = NULL,
   tolerance = NULL,
   schedule = "0 8 1 * *",
-  workflow = "repro-check.yml"
+  workflow = "repro-check.yml",
+  clean_outputs = TRUE
 )
 }
 \arguments{
@@ -37,6 +38,13 @@ genuinely nondeterministic steps (multithreaded BLAS, parallel RNG).}
 that its recipe has decayed before a reader does.}
 
 \item{workflow}{File name of the workflow to write.}
+
+\item{clean_outputs}{If \code{TRUE} (default) and \code{outputs} is given, the
+workflow deletes the git-tracked files under \code{outputs} before running
+\code{run}. An output the pipeline does not regenerate then fails the check
+as missing, instead of passing because the committed copy is still in
+place. Set to \code{FALSE} if \code{outputs} also holds files that \code{run} reads or
+never rewrites.}
 }
 \value{
 Invisibly, the path to the written workflow file.
