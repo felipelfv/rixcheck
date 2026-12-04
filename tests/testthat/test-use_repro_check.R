@@ -72,3 +72,71 @@ test_that("workflow file name is configurable", {
   expect_identical(path, file.path(".github", "workflows", "nightly.yml"))
   expect_true(file.exists(path))
 })
+
+workflow_run_steps <- function(path) {
+  steps <- yaml::read_yaml(path)$jobs[["repro-check"]]$steps
+  runs <- unlist(lapply(steps, function(step) step$run))
+  sub("\n$", "", runs)
+}
+
+test_that("commands with YAML-significant characters survive intact", {
+  skip_if_not_installed("yaml")
+  local_project()
+  run <- c("Rscript -e 'cat(\"a: b\")'",
+           "Rscript run.R --tag a #1",
+           "Rscript -e \"cat('x')\"",
+           "Rscript a.R\nRscript b.R",
+           "echo $HOME \\1")
+  path <- use_repro_check(run = run, schedule = NULL)
+
+  expect_identical(
+    workflow_run_steps(path),
+    c("nix-build",
+      paste0("nix-shell default.nix --run ",
+             vapply(run, shQuote, "", type = "sh", USE.NAMES = FALSE))))
+})
+
+test_that("the generated workflow has the expected structure", {
+  skip_if_not_installed("yaml")
+  local_project()
+  path <- use_repro_check(run = "Rscript analysis.R", outputs = "results")
+  # the handler keeps the "on" key from being read as a YAML 1.1 boolean
+  yml <- yaml::read_yaml(path, handlers = list("bool#yes" = function(x) x))
+
+  expect_named(yml$on, c("push", "workflow_dispatch", "schedule"))
+  expect_identical(yml$on$schedule[[1]]$cron, "0 8 1 * *")
+  expect_identical(yml$jobs[["repro-check"]][["runs-on"]], "ubuntu-latest")
+  expect_identical(
+    workflow_run_steps(path),
+    c("nix-build",
+      "nix-shell default.nix --run 'Rscript analysis.R'",
+      "nix-shell default.nix --run 'Rscript tools/repro-compare.R results'"))
+})
+
+test_that("output paths with spaces stay single arguments", {
+  skip_if_not_installed("yaml")
+  local_project()
+  path <- use_repro_check(run = "Rscript analysis.R",
+                          outputs = c("results", "my out/x.csv"))
+  inner <- "Rscript tools/repro-compare.R results 'my out/x.csv'"
+  expect_identical(
+    workflow_run_steps(path)[[3]],
+    paste0("nix-shell default.nix --run ", shQuote(inner, type = "sh")))
+})
+
+test_that("invalid outputs and tolerance are rejected", {
+  local_project()
+  expect_error(use_repro_check(run = "Rscript a.R", outputs = character(0)))
+  expect_error(use_repro_check(run = "Rscript a.R", outputs = 1))
+  expect_error(use_repro_check(run = "Rscript a.R", outputs = "r",
+                               tolerance = "1e-8"))
+  expect_error(use_repro_check(run = "Rscript a.R", outputs = "r",
+                               tolerance = -1))
+  expect_error(use_repro_check(run = ""))
+})
+
+test_that("tolerance without outputs warns", {
+  local_project()
+  expect_warning(use_repro_check(run = "Rscript a.R", tolerance = 1e-8),
+                 "ignored")
+})

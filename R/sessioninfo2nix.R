@@ -25,7 +25,8 @@
 #' @param return_rix_call If `TRUE`, return the unevaluated `rix::rix()`
 #'   call instead of executing it, to inspect or adjust before running.
 #' @param ... Further arguments passed on to `rix::rix()`, e.g.
-#'   `ide = "rstudio"` or `system_pkgs = "quarto"`.
+#'   `ide = "rstudio"` or `system_pkgs = "quarto"`. Passing `date` or `r_ver`
+#'   here replaces the pin derived from the file.
 #'
 #' @return Invisibly, the path to the written `default.nix`. With
 #'   `return_rix_call = TRUE`, the unevaluated call, returned visibly so it
@@ -55,17 +56,29 @@ sessioninfo2nix <- function(session_info_path = "sessionInfo.txt",
   # guard against ide = "rstudio" with no packages only checks is.null().
   r_pkgs <- if (length(info$attached) > 0) info$attached else NULL
   rix_args <- list(r_pkgs = r_pkgs, project_path = project_path)
-  if (!is.null(info$date)) {
+
+  # rix::rix() takes either a date or an R version, never both. A pin given
+  # through ... therefore replaces the one derived from the file.
+  dots <- list(...)
+  if (any(c("date", "r_ver") %in% names(dots))) {
+    message("Using the date or R version passed in ... instead of one ",
+            "derived from '", session_info_path, "'.")
+  } else if (!is.null(info$date)) {
     rix_args$date <- snap_to_available_date(info$date)
     message("Pinning to rstats-on-nix snapshot ", rix_args$date,
             " (capture date ", info$date, ").")
+    snapshot_r <- r_version_at(rix_args$date)
+    if (!is.na(snapshot_r) && !identical(snapshot_r, info$r_ver)) {
+      message("That snapshot ships R ", snapshot_r, ", while the session ",
+              "used R ", info$r_ver, ".")
+    }
   } else {
     rix_args$r_ver <- info$r_ver
     message("No capture date in '", session_info_path,
             "' (base sessionInfo() format), so pinning R version ",
             info$r_ver, " only.")
   }
-  rix_args <- utils::modifyList(rix_args, list(...))
+  rix_args <- utils::modifyList(rix_args, dots)
 
   rix_call <- as.call(c(quote(rix::rix), rix_args))
   if (return_rix_call) {
@@ -159,4 +172,11 @@ snap_to_available_date <- function(date) {
          "snapshot (", min(avail), ").", call. = FALSE)
   }
   as.character(max(ok))
+}
+
+# R version shipped by an rstats-on-nix snapshot date, or NA if unknown.
+r_version_at <- function(date) {
+  df <- rix::available_df()
+  r <- df$R.version[df$date == date]
+  if (length(r) == 0) NA_character_ else r[[1]]
 }

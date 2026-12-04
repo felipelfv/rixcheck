@@ -16,12 +16,21 @@ args <- commandArgs(trailingOnly = TRUE)
 tol_at <- which(args == "--tolerance")
 tolerance <- NULL
 if (length(tol_at) == 1) {
-  tolerance <- as.numeric(args[tol_at + 1])
+  tolerance <- suppressWarnings(as.numeric(args[tol_at + 1]))
+  if (is.na(tolerance)) stop("--tolerance needs a numeric value.")
   args <- args[-c(tol_at, tol_at + 1)]
 }
 if (length(args) == 0) stop("No output paths given.")
 
-files <- system2("git", c("ls-files", "--", args), stdout = TRUE)
+# core.quotepath=false keeps non-ASCII file names as they are on disk. The
+# paths are quoted because system2() passes its arguments through a shell.
+files <- suppressWarnings(
+  system2("git", c("-c", "core.quotepath=false", "ls-files", "--",
+                   shQuote(args)), stdout = TRUE, stderr = FALSE))
+if (!is.null(attr(files, "status"))) {
+  stop("Could not list tracked files. Is git available, and is this a git ",
+       "repository?")
+}
 if (length(files) == 0) stop("No git-tracked files found under: ",
                              paste(args, collapse = " "))
 

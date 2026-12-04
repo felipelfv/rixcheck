@@ -168,3 +168,34 @@ test_that("writes a default.nix", {
                         fixed = TRUE)))
   expect_true(any(grepl("dplyr", nix, fixed = TRUE)))
 })
+
+test_that("a date passed in ... replaces the derived pin", {
+  skip_if_not_installed("rix")
+  path <- write_session_info(base_lines)
+  expect_message(
+    call <- sessioninfo2nix(path, return_rix_call = TRUE, date = "2024-06-14"),
+    "passed in ...", fixed = TRUE)
+
+  args <- as.list(call)[-1]
+  expect_identical(args$date, "2024-06-14")
+  expect_null(args$r_ver)
+})
+
+test_that("an R version passed in ... replaces a derived date", {
+  skip_if_not_installed("rix")
+  path <- write_session_info(sessioninfo_lines)
+  call <- suppressMessages(sessioninfo2nix(path, return_rix_call = TRUE,
+                                           r_ver = "4.3.1"))
+  args <- as.list(call)[-1]
+  expect_identical(args$r_ver, "4.3.1")
+  expect_null(args$date)
+})
+
+test_that("reports when the snapshot ships a different R version", {
+  skip_if_not_installed("rix")
+  snapshot_r <- r_version_at(snap_to_available_date("2023-07-01"))
+  skip_if(identical(snapshot_r, "4.3.1"), "snapshot matches the session")
+  path <- write_session_info(sessioninfo_lines)
+  expect_message(sessioninfo2nix(path, return_rix_call = TRUE),
+                 paste0("ships R ", snapshot_r), fixed = TRUE)
+})

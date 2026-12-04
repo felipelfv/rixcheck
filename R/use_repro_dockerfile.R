@@ -13,7 +13,7 @@
 #' @return Invisibly, the path to the written Dockerfile.
 #' @export
 use_repro_dockerfile <- function(run) {
-  stopifnot(is.character(run), length(run) == 1)
+  stopifnot(is.character(run), length(run) == 1, !is.na(run), nzchar(run))
   if (!file.exists("default.nix")) {
     stop("No default.nix found in the current directory.\n",
          "Generate one first, e.g. with rix::rix(date = ..., r_pkgs = ...).",
@@ -23,8 +23,20 @@ use_repro_dockerfile <- function(run) {
     system.file("templates", "Dockerfile", package = "rixcheck"),
     warn = FALSE)
   txt <- paste(template, collapse = "\n")
-  txt <- sub("{{RUN}}", run, txt, fixed = TRUE)
+  # exec-form CMD: the command is one JSON string handed straight to
+  # nix-shell, so quotes, "$" and newlines in it need no extra shell quoting
+  txt <- sub("{{RUN}}", json_string(run), txt, fixed = TRUE)
   writeLines(txt, "Dockerfile")
   message("Wrote Dockerfile")
   invisible("Dockerfile")
+}
+
+# Encode a string as a JSON string literal, quotes included.
+json_string <- function(x) {
+  x <- gsub("\\", "\\\\", x, fixed = TRUE)
+  x <- gsub("\"", "\\\"", x, fixed = TRUE)
+  x <- gsub("\n", "\\n", x, fixed = TRUE)
+  x <- gsub("\r", "\\r", x, fixed = TRUE)
+  x <- gsub("\t", "\\t", x, fixed = TRUE)
+  paste0("\"", x, "\"")
 }
