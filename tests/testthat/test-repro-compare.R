@@ -113,3 +113,32 @@ test_that("paths with no tracked files are an error", {
   res <- run_compare("nowhere")
   expect_false(identical(res$status, 0L))
 })
+
+test_that("the clean step makes an output that is not regenerated fail", {
+  skip_on_os("windows")
+  skip_if_not_installed("yaml")
+  local_output_repo()
+  writeLines("notes", file.path("results", "untracked.txt"))
+
+  # without cleaning, a pipeline that writes nothing still passes
+  expect_identical(run_compare("results", shQuote("my out"))$status, 0L)
+
+  path <- suppressMessages(use_repro_check(
+    run = "Rscript analysis.R", outputs = c("results", "my out")))
+  steps <- unlist(lapply(
+    yaml::read_yaml(path)$jobs[["repro-check"]]$steps, function(s) s$run))
+  clean <- grep("xargs -0 rm -f", steps, fixed = TRUE, value = TRUE)
+  expect_identical(system2("sh", c("-c", shQuote(clean))), 0L)
+
+  expect_false(file.exists(file.path("results", "same.rds")))
+  expect_false(file.exists(file.path("my out", "spaced.csv")))
+  expect_true(file.exists(file.path("results", "untracked.txt")))
+
+  # the "pipeline" regenerates one file only
+  saveRDS(c(1, 2, 3), file.path("results", "same.rds"))
+  res <- run_compare("results", shQuote("my out"))
+  expect_identical(res$status, 1L)
+  expect_identical(status_of(res, "results/same.rds"), "MATCH (bitwise)")
+  expect_match(status_of(res, "results/table.csv"), "MISSING")
+  expect_match(status_of(res, "my out/spaced.csv"), "MISSING")
+})

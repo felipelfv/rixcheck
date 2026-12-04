@@ -81,6 +81,11 @@ package versions. This needs the rix package installed.
   x86-64 Linux) a pinned environment reproduces results to the bit; treat
   that as the expectation, and reserve `tolerance =` for outputs of
   genuinely nondeterministic steps (multithreaded BLAS, parallel RNG).
+- **Committed outputs are deleted before the run.** With `outputs` set, the
+  workflow first removes the tracked files under those paths, so an output
+  the pipeline no longer regenerates fails the check as missing rather than
+  passing on its committed copy. Keep inputs and hand-written files out of
+  the `outputs` paths, or pass `clean_outputs = FALSE`.
 - **Point `outputs` at data files (`.rds`, `.csv`), not rendered PDF/HTML.**
   Rendered documents embed dates and are never bitwise stable; the numbers
   behind them are the thing to check.

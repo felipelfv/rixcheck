@@ -109,6 +109,7 @@ test_that("the generated workflow has the expected structure", {
   expect_identical(
     workflow_run_steps(path),
     c("nix-build",
+      "git ls-files -z -- results | xargs -0 rm -f --",
       "nix-shell default.nix --run 'Rscript analysis.R'",
       "nix-shell default.nix --run 'Rscript tools/repro-compare.R results'"))
 })
@@ -120,8 +121,11 @@ test_that("output paths with spaces stay single arguments", {
                           outputs = c("results", "my out/x.csv"))
   inner <- "Rscript tools/repro-compare.R results 'my out/x.csv'"
   expect_identical(
-    workflow_run_steps(path)[[3]],
+    workflow_run_steps(path)[[4]],
     paste0("nix-shell default.nix --run ", shQuote(inner, type = "sh")))
+  expect_identical(
+    workflow_run_steps(path)[[2]],
+    "git ls-files -z -- results 'my out/x.csv' | xargs -0 rm -f --")
 })
 
 test_that("invalid outputs and tolerance are rejected", {
@@ -139,4 +143,29 @@ test_that("tolerance without outputs warns", {
   local_project()
   expect_warning(use_repro_check(run = "Rscript a.R", tolerance = 1e-8),
                  "ignored")
+})
+
+test_that("tracked outputs are deleted before the run steps by default", {
+  skip_if_not_installed("yaml")
+  local_project()
+  path <- use_repro_check(run = c("Rscript a.R", "Rscript b.R"),
+                          outputs = "results")
+  steps <- workflow_run_steps(path)
+  clean <- grep("xargs -0 rm -f", steps, fixed = TRUE)
+  expect_length(clean, 1)
+  expect_lt(clean, min(grep("nix-shell", steps, fixed = TRUE)))
+})
+
+test_that("no clean step without outputs or with clean_outputs = FALSE", {
+  local_project()
+  path <- use_repro_check(run = "Rscript a.R")
+  expect_false(any(grepl("rm -f", readLines(path), fixed = TRUE)))
+  expect_false(any(grepl("{{", readLines(path), fixed = TRUE)))
+
+  path <- use_repro_check(run = "Rscript a.R", outputs = "results",
+                          clean_outputs = FALSE)
+  expect_false(any(grepl("rm -f", readLines(path), fixed = TRUE)))
+  expect_true(any(grepl("repro-compare.R", readLines(path), fixed = TRUE)))
+
+  expect_error(use_repro_check(run = "Rscript a.R", clean_outputs = NA))
 })
