@@ -15,6 +15,12 @@
 #' * Base `sessionInfo()` output has no capture date, so only the R version
 #'   is pinned, via `rix(r_ver = ...)`.
 #'
+#' Attached packages that `sessioninfo::session_info()` lists as installed
+#' from GitHub or GitLab are passed to `rix(git_pkgs = ...)` with their
+#' repository and commit. Base `sessionInfo()` output does not record where
+#' a package came from, so such packages have to be added by hand through
+#' `...`.
+#'
 #' Either way the fidelity is date-level, not version-level: a library
 #' accumulated over months never matches a single snapshot date exactly.
 #' The generated environment is a coherent one from around the time of the
@@ -47,7 +53,7 @@ sessioninfo2nix <- function(session_info_path = "sessionInfo.txt",
 
   info <- parse_session_info(readLines(session_info_path, warn = FALSE))
 
-  if (length(info$attached) == 0) {
+  if (length(info$attached) == 0 && length(info$git) == 0) {
     warning("No attached packages found in '", session_info_path,
             "', so generating an environment with R only.", call. = FALSE)
   }
@@ -56,6 +62,11 @@ sessioninfo2nix <- function(session_info_path = "sessionInfo.txt",
   # guard against ide = "rstudio" with no packages only checks is.null().
   r_pkgs <- if (length(info$attached) > 0) info$attached else NULL
   rix_args <- list(r_pkgs = r_pkgs, project_path = project_path)
+  if (length(info$git) > 0) {
+    rix_args$git_pkgs <- unname(info$git)
+    message("Installing from their Git repositories: ",
+            paste(names(info$git), collapse = ", "), ".")
+  }
 
   # rix::rix() takes either a date or an R version, never both. A pin given
   # through ... therefore replaces the one derived from the file.
@@ -78,7 +89,9 @@ sessioninfo2nix <- function(session_info_path = "sessionInfo.txt",
             "' (base sessionInfo() format), so pinning R version ",
             info$r_ver, " only.")
   }
-  rix_args <- utils::modifyList(rix_args, dots)
+  # Plain replacement, not utils::modifyList(), which would merge a list
+  # argument such as git_pkgs element by element.
+  rix_args[names(dots)] <- dots
 
   rix_call <- as.call(c(quote(rix::rix), rix_args))
   if (return_rix_call) {
@@ -123,6 +136,7 @@ parse_sessioninfo_pkg <- function(lines, r_ver) {
 
   pkg_header <- grep("Packages", lines)
   attached <- character(0)
+  git <- list()
   if (length(pkg_header) > 0 && pkg_header[[1]] < length(lines)) {
     body <- lines[(pkg_header[[1]] + 1):length(lines)]
     # attached packages carry a "*" between name and version. A digit after
@@ -132,12 +146,35 @@ parse_sessioninfo_pkg <- function(lines, r_ver) {
     pat <- "^\\s*(?:[VPDR]{1,4}\\s+)?([A-Za-z][A-Za-z0-9.]+)\\s+\\*\\s+[0-9]"
     starred <- grep(pat, body, value = TRUE, perl = TRUE)
     attached <- sub(paste0(pat, ".*"), "\\1", starred, perl = TRUE)
+    # Packages installed from GitHub or GitLab are not in nixpkgs. Their
+    # source column names the repository and commit, which is what
+    # rix::rix(git_pkgs = ) needs.
+    git <- parse_git_sources(attached, starred)
+    attached <- setdiff(attached, names(git))
     # session_info(include_base = TRUE) stars base packages too. They ship
     # with R, so they are not something rix::rix() can install.
     attached <- setdiff(attached, base_r_packages())
   }
 
-  list(r_ver = r_ver, date = date, attached = sort(unique(attached)))
+  list(r_ver = r_ver, date = date, attached = sort(unique(attached)),
+       git = git)
+}
+
+# Rows whose source reads "Github (user/repo@commit)", or the same with
+# gitlab, become list(package_name, repo_url, commit) entries named by
+# package. session_info() prints only the first 7 characters of the commit.
+parse_git_sources <- function(pkgs, rows) {
+  pat <- paste0("(?i)\\b(github|gitlab) \\(([^/@()\\s]+/[^@()\\s]+)",
+                "@([0-9a-f]{7,40})\\)\\s*$")
+  is_git <- grepl(pat, rows, perl = TRUE)
+  git <- lapply(which(is_git), function(i) {
+    m <- regmatches(rows[i], regexec(pat, rows[i], perl = TRUE))[[1]]
+    list(package_name = pkgs[i],
+         repo_url = paste0("https://", tolower(m[2]), ".com/", m[3]),
+         commit = m[4])
+  })
+  names(git) <- pkgs[is_git]
+  git[!duplicated(names(git))]
 }
 
 base_r_packages <- function() {
@@ -157,7 +194,8 @@ parse_base_sessioninfo <- function(lines, r_ver) {
     tokens <- tokens[grepl("_", tokens, fixed = TRUE)]
     attached <- sub("_[^_]*$", "", tokens)
   }
-  list(r_ver = r_ver, date = NULL, attached = sort(unique(attached)))
+  list(r_ver = r_ver, date = NULL, attached = sort(unique(attached)),
+       git = list())
 }
 
 # Latest rstats-on-nix snapshot on or before the capture date. A later

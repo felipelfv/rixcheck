@@ -69,7 +69,9 @@ It reads the output of either `sessioninfo::session_info()` or base
 latest rstats-on-nix snapshot on or before it. The second has no date, so
 only the R version is pinned. Either way the result is a coherent
 environment from around the time of the session, not a copy of the exact
-package versions. This needs the rix package installed.
+package versions. Packages that `session_info()` lists as installed from
+GitHub or GitLab are taken from their repository at the recorded commit.
+This needs the rix package installed.
 
 ## Design notes
 

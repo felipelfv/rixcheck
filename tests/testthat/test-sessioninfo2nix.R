@@ -199,3 +199,73 @@ test_that("reports when the snapshot ships a different R version", {
   expect_message(sessioninfo2nix(path, return_rix_call = TRUE),
                  paste0("ships R ", snapshot_r), fixed = TRUE)
 })
+
+git_lines <- c(
+  " setting  value",
+  " version  R version 4.4.3 (2025-02-28)",
+  " date     2025-03-20",
+  "",
+  "- Packages -------------------------------------------------------",
+  " package * version date (UTC) lib source",
+  " dplyr   * 1.1.4   2023-11-17 [1] CRAN (R 4.4.0)",
+  " housing * 0.1.0   2025-03-01 [1] Github (rap4all/housing@1c86095)",
+  " newfmt  * 0.1.0   2025-03-01 [1] github (Some.User/my-repo@abcdef1234567890abcdef1234567890abcdef12)",
+  " glpkg   * 0.2     2025-03-01 [1] gitlab (grp/proj@0123abc)",
+  " loaded    0.2     2025-03-01 [1] Github (a/b@0123abc)"
+)
+
+test_that("packages installed from GitHub or GitLab are parsed as git sources", {
+  info <- parse_session_info(git_lines)
+
+  expect_identical(info$attached, "dplyr")
+  expect_named(info$git, c("housing", "newfmt", "glpkg"))
+  expect_identical(
+    info$git$housing,
+    list(package_name = "housing",
+         repo_url = "https://github.com/rap4all/housing",
+         commit = "1c86095"))
+  expect_identical(info$git$newfmt$repo_url,
+                   "https://github.com/Some.User/my-repo")
+  expect_identical(info$git$newfmt$commit,
+                   "abcdef1234567890abcdef1234567890abcdef12")
+  expect_identical(info$git$glpkg$repo_url, "https://gitlab.com/grp/proj")
+})
+
+test_that("files without git sources give an empty git list", {
+  expect_length(parse_session_info(sessioninfo_lines)$git, 0)
+  expect_length(parse_session_info(base_lines)$git, 0)
+})
+
+test_that("git sources go to git_pkgs and stay out of r_pkgs", {
+  skip_if_not_installed("rix")
+  path <- write_session_info(git_lines)
+  expect_message(
+    call <- sessioninfo2nix(path, return_rix_call = TRUE),
+    "Git repositories: housing, newfmt, glpkg", fixed = TRUE)
+
+  args <- as.list(call)[-1]
+  expect_identical(args$r_pkgs, "dplyr")
+  expect_length(args$git_pkgs, 3)
+  expect_null(names(args$git_pkgs))
+  expect_identical(args$git_pkgs[[1]]$package_name, "housing")
+})
+
+test_that("a file with only git packages does not warn about no packages", {
+  skip_if_not_installed("rix")
+  path <- write_session_info(git_lines[-7])
+  expect_no_warning(
+    call <- suppressMessages(sessioninfo2nix(path, return_rix_call = TRUE)))
+  args <- as.list(call)[-1]
+  expect_null(args$r_pkgs)
+  expect_length(args$git_pkgs, 3)
+})
+
+test_that("git_pkgs passed in ... replaces the derived ones whole", {
+  skip_if_not_installed("rix")
+  path <- write_session_info(git_lines)
+  mine <- list(package_name = "x", repo_url = "https://github.com/u/x",
+               commit = "abc1234")
+  call <- suppressMessages(sessioninfo2nix(path, return_rix_call = TRUE,
+                                           git_pkgs = mine))
+  expect_identical(as.list(call)[-1]$git_pkgs, mine)
+})

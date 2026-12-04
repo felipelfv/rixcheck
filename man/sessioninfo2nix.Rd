@@ -47,6 +47,12 @@ entry) becomes \code{rix(date = ...)}.
 is pinned, via \code{rix(r_ver = ...)}.
 }
 
+Attached packages that \code{sessioninfo::session_info()} lists as installed
+from GitHub or GitLab are passed to \code{rix(git_pkgs = ...)} with their
+repository and commit. Base \code{sessionInfo()} output does not record where
+a package came from, so such packages have to be added by hand through
+\code{...}.
+
 Either way the fidelity is date-level, not version-level: a library
 accumulated over months never matches a single snapshot date exactly.
 The generated environment is a coherent one from around the time of the
