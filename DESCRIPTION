@@ -11,7 +11,7 @@ Description: Scaffolds GitHub Actions workflows and Dockerfiles for projects
     and rendering steps, and optionally verify that committed outputs are
     still reproduced, upgrading the claim "this project is executable" to
     "this project still produces its published numbers from its recipe".
-License: MIT + file LICENSE
+License: GPL (>= 3)
 URL: https://github.com/felipelfv/rixcheck
 BugReports: https://github.com/felipelfv/rixcheck/issues
 Encoding: UTF-8

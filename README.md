@@ -89,6 +89,12 @@ package versions. This needs the rix package installed.
   algorithms, beyond them); commit outputs produced by the Linux
   environment where exactness matters.
 
+## License
+
+rixcheck is licensed under the GNU General Public License, version 3 or
+later. The workflow files and Dockerfiles it generates in your project are
+not covered by that license, and you may use them under any terms you like.
+
 ---
 
 The hex sticker incorporates the Nix snowflake from
