@@ -50,10 +50,33 @@ Commit the generated files and push. The check runs on every push, on
 demand, and (by default) monthly, so the project learns that its recipe has
 decayed before a reader does.
 
+### Starting from a session info file
+
+Some projects share only a `sessionInfo.txt` rather than a lockfile. For
+those, `sessioninfo2nix()` derives the `rix::rix()` call from that file, so
+there is a `default.nix` to check in the first place:
+
+```r
+# Inspect the derived call first
+rixcheck::sessioninfo2nix("sessionInfo.txt", return_rix_call = TRUE)
+
+# Then write default.nix (further arguments are passed on to rix::rix())
+rixcheck::sessioninfo2nix("sessionInfo.txt")
+```
+
+It reads the output of either `sessioninfo::session_info()` or base
+`sessionInfo()`. The first records its capture date, which is snapped to the
+latest rstats-on-nix snapshot on or before it. The second has no date, so
+only the R version is pinned. Either way the result is a coherent
+environment from around the time of the session, not a copy of the exact
+package versions. This needs the rix package installed.
+
 ## Design notes
 
-- **rixcheck requires an existing `default.nix` and never generates one.**
-  rix defines the environment; rixcheck proves it still works.
+- **The check functions require an existing `default.nix` and never generate
+  one.** rix defines the environment; rixcheck proves it still works. Even
+  `sessioninfo2nix()` only derives the arguments and leaves the generating
+  to `rix::rix()`.
 - **Comparisons are bitwise by default.** On a fixed platform (the CI's
   x86-64 Linux) a pinned environment reproduces results to the bit; treat
   that as the expectation, and reserve `tolerance =` for outputs of
