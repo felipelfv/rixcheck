@@ -16,8 +16,10 @@
 #'   span several lines.
 #' @param outputs Optional character vector of paths (files or directories,
 #'   as understood by `git ls-files`) holding committed outputs to compare
-#'   against the freshly produced ones, e.g. `"Simulation/results"`. When
-#'   `NULL` (default), the check only verifies that `run` succeeds.
+#'   against the freshly produced ones, e.g. `"Simulation/results"`. The
+#'   result for each compared file is also listed on the run's summary page
+#'   on GitHub Actions. When `NULL` (default), the check only verifies that
+#'   `run` succeeds.
 #'   Point this at data outputs (`.rds`, `.csv`), not at rendered PDF/HTML:
 #'   rendered documents embed dates and are never bitwise stable.
 #' @param tolerance Optional numeric tolerance for comparing `.rds` outputs

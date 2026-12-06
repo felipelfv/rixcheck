@@ -88,6 +88,9 @@ This needs the rix package installed.
   the pipeline no longer regenerates fails the check as missing rather than
   passing on its committed copy. Keep inputs and hand-written files out of
   the `outputs` paths, or pass `clean_outputs = FALSE`.
+- **Each run shows its result.** With `outputs` set, the run's summary page
+  on GitHub Actions lists every compared file and whether it was reproduced,
+  so you do not need to open the log.
 - **Each run keeps its files.** The outputs a run produced are saved as an
   artifact on its GitHub Actions page, also when the check fails. Add
   rendered documents with `artifacts = c("results", "paper.html")` to look

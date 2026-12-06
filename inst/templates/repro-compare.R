@@ -10,7 +10,8 @@
 #   - with no tolerance: byte-for-byte (md5), for every file
 #   - with --tolerance:  .rds files are compared via all.equal() on the
 #     deserialized objects; all other files remain byte-for-byte
-# Exits nonzero if any file differs, failing the CI job.
+# Exits nonzero if any file differs, failing the CI job. On GitHub Actions
+# the result for each file is also written to the run's summary page.
 #
 # The comparison alone cannot tell a file that was regenerated identically
 # from one that was never rewritten. The workflow written by
@@ -75,4 +76,28 @@ cat(sprintf("  %-50s %s\n", results$file, results$status), sep = "")
 
 bad <- !grepl("^MATCH", results$status)
 cat(sprintf("\n%d of %d outputs reproduced.\n", sum(!bad), nrow(results)))
+
+# On GitHub Actions, the same table goes to the run's summary page, so the
+# result can be read there without opening the log. The variable is unset
+# anywhere else, and a summary that cannot be written must not fail the check.
+summary_file <- Sys.getenv("GITHUB_STEP_SUMMARY")
+if (nzchar(summary_file)) {
+  cell <- function(x) gsub("|", "\\|", x, fixed = TRUE)
+  md <- c(
+    "### Reproducibility check",
+    "",
+    sprintf("%d of %d outputs reproduced.", sum(!bad), nrow(results)),
+    "",
+    "| Output | Result |",
+    "|---|---|",
+    sprintf("| `%s` | %s |", cell(results$file), cell(results$status)),
+    "")
+  # useBytes keeps non-ASCII file names as they are, whatever the locale.
+  try({
+    con <- file(summary_file, open = "ab")
+    writeLines(md, con, useBytes = TRUE)
+    close(con)
+  }, silent = TRUE)
+}
+
 if (any(bad)) quit(status = 1)

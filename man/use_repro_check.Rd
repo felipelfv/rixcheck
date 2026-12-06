@@ -23,8 +23,10 @@ span several lines.}
 
 \item{outputs}{Optional character vector of paths (files or directories,
 as understood by \verb{git ls-files}) holding committed outputs to compare
-against the freshly produced ones, e.g. \code{"Simulation/results"}. When
-\code{NULL} (default), the check only verifies that \code{run} succeeds.
+against the freshly produced ones, e.g. \code{"Simulation/results"}. The
+result for each compared file is also listed on the run's summary page
+on GitHub Actions. When \code{NULL} (default), the check only verifies that
+\code{run} succeeds.
 Point this at data outputs (\code{.rds}, \code{.csv}), not at rendered PDF/HTML:
 rendered documents embed dates and are never bitwise stable.}
 

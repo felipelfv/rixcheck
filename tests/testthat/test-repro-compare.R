@@ -6,6 +6,9 @@ local_output_repo <- function(env = parent.frame()) {
   skip_on_cran()
   skip_if(Sys.which("git") == "", "git is not available")
   local_project(.local_envir = env)
+  # On GitHub Actions this variable is set, and the script would add a table
+  # to the summary of the run that is testing the package.
+  withr::local_envvar(GITHUB_STEP_SUMMARY = NA, .local_envir = env)
   git <- function(...) system2("git", c(...), stdout = FALSE, stderr = FALSE)
   git("init", "-q", ".")
   git("config", "user.email", "test@example.com")
@@ -106,6 +109,45 @@ test_that("non-ASCII file names are compared, not reported missing", {
   res <- run_compare("results")
   expect_identical(res$status, 0L)
   expect_false(any(grepl("MISSING", res$output)))
+})
+
+test_that("the result table is written to the GitHub run summary", {
+  local_output_repo()
+  summary_file <- withr::local_tempfile()
+  withr::local_envvar(GITHUB_STEP_SUMMARY = summary_file)
+  writeLines("x\n2", file.path("results", "table.csv"))
+
+  res <- run_compare("results")
+  expect_identical(res$status, 1L)
+  md <- readLines(summary_file)
+  expect_true(any(grepl("2 of 3 outputs reproduced", md)))
+  expect_true(any(grepl("`results/table.csv` | DIVERGE", md, fixed = TRUE)))
+  expect_true(any(grepl("`results/same.rds` | MATCH (bitwise)", md,
+                        fixed = TRUE)))
+})
+
+test_that("a file name with a pipe does not break the summary table", {
+  skip_on_os("windows")
+  local_output_repo()
+  writeLines("x\n1", file.path("results", "a|b.csv"))
+  system2("git", c("add", "-A"), stdout = FALSE, stderr = FALSE)
+  system2("git", c("commit", "-q", "-m", "more"), stdout = FALSE,
+          stderr = FALSE)
+  summary_file <- withr::local_tempfile()
+  withr::local_envvar(GITHUB_STEP_SUMMARY = summary_file)
+
+  expect_identical(run_compare("results")$status, 0L)
+  expect_true(any(grepl("`results/a\\|b.csv` | MATCH (bitwise)",
+                        readLines(summary_file), fixed = TRUE)))
+})
+
+test_that("a summary file that cannot be written does not fail the check", {
+  local_output_repo()
+  withr::local_envvar(
+    GITHUB_STEP_SUMMARY = file.path("no", "such", "folder", "summary.md"))
+  res <- run_compare("results")
+  expect_identical(res$status, 0L)
+  expect_true(any(grepl("3 of 3 outputs reproduced", res$output)))
 })
 
 test_that("paths with no tracked files are an error", {
